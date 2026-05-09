@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔍 Browser Fingerprint 偵測實驗室</title>
+<style>
+:root{--bg:#06060f;--surface:#0e0e1a;--border:#1a1a3a;--text:#c8c8e8;--dim:#6a6a9a;--green:#00e676;--red:#ff1744;--yellow:#ffea00;--accent:#00e5ff;--accent2:#7c4dff}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI','Noto Sans TC',system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+#header{background:linear-gradient(135deg,#0a0a1e,#12122a);border-bottom:1px solid var(--border);padding:18px 20px;text-align:center}
+#header h1{font-size:clamp(18px,4vw,26px);font-weight:800;background:linear-gradient(135deg,#ff4081,#7c4dff,#00e5ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:1px}
+#header p{font-size:11px;color:var(--dim);margin-top:4px}
+#main{max-width:960px;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,#ff4081,#7c4dff,#00e5ff);opacity:.6}
+.card h2{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.controls-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.control-group{display:flex;flex-direction:column;gap:4px}
+.control-group label{font-size:11px;color:var(--dim);font-weight:500}
+select{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;padding:8px 10px;outline:none;cursor:pointer}
+select option{background:#1a1a2e;color:var(--text)}
+.toggle-group{display:flex;gap:6px;flex-wrap:wrap}
+.toggle-btn{padding:6px 14px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:rgba(255,255,255,.03);color:var(--dim);cursor:pointer;transition:all .2s;user-select:none}
+.toggle-btn.on{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.1)}
+.toggle-btn:hover{border-color:var(--accent2)}
+canvas{width:100%;border-radius:10px;display:block}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0}
+.stat-box{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center}
+.stat-box .num{font-size:20px;font-weight:800}
+.stat-box .label{font-size:9px;color:var(--dim);margin-top:3px}
+.fingerprint-bar{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.fingerprint-bar:last-child{border-bottom:none}
+.fp-label{font-size:11px;width:140px;flex-shrink:0;color:var(--dim)}
+.fp-value{font-size:12px;font-family:'Courier New',monospace;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp-score{width:32px;text-align:right;font-size:14px;font-weight:700}
+.fp-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.05);flex:1;overflow:hidden}
+.fp-bar-fill{height:100%;border-radius:2px;transition:width .5s}
+.btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:10px;padding:10px 20px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;transition:all .2s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(0,229,255,.3)}
+.btn:active{transform:scale(.96)}
+.btn-sm{padding:6px 14px;font-size:11px;border-radius:8px}
+.btn-danger{background:linear-gradient(135deg,#ff1744,#ff6d00)}
+.btn-success{background:linear-gradient(135deg,#00e676,#00c853)}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.detection-result{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;margin:6px 0;border:1px solid var(--border)}
+.detection-result.detected{background:rgba(255,23,68,.08);border-color:rgba(255,23,68,.2)}
+.detection-result.clean{background:rgba(0,230,118,.08);border-color:rgba(0,230,118,.2)}
+.detection-result.warn{background:rgba(255,234,0,.08);border-color:rgba(255,234,0,.2)}
+.result-icon{font-size:24px}
+.result-text{flex:1}
+.result-name{font-size:13px;font-weight:600}
+.result-desc{font-size:10px;color:var(--dim);margin-top:2px}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.info-item{background:rgba(255,255,255,.02);border-radius:8px;padding:8px;border-left:3px solid var(--accent)}
+.info-item .val{font-size:14px;font-weight:700}
+.info-item .key{font-size:10px;color:var(--dim);margin-top:2px}
+@keyframes scan{0%{background-position:0 0}100%{background-position:0 100%}}
+.scan-overlay{position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(180deg,transparent,rgba(0,229,255,.05),transparent);background-size:100% 4px;pointer-events:none;animation:scan 2s linear infinite}
+.score-circle{width:80px;height:80px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;margin:0 auto}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>🔍 Browser Fingerprint 偵測實驗室</h1>
+  <p>探索你的瀏覽器如何被識別 · 模擬各種指纹技術 · 了解反偵測機制</p>
+</div>
+<div id="main">
+
+  <!-- Controls -->
+  <div class="card">
+    <h2>🎛️ 瀏覽器配置</h2>
+    <div class="controls-grid">
+      <div class="control-group">
+        <label>瀏覽器類型</label>
+        <select id="browser-select">
+          <option value="chrome">Chrome 125 (標準)</option>
+          <option value="firefox">Firefox 126 (標準)</option>
+          <option value="safari">Safari 17.4 (標準)</option>
+          <option value="edge">Edge 125 (標準)</option>
+          <option value="tor">Tor Browser (匿名模式)</option>
+          <option value="cloak">CloakBrowser (反偵測)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>螢幕解析度</label>
+        <select id="resolution-select">
+          <option value="1920x1080">1920 × 1080</option>
+          <option value="2560x1440">2560 × 1440</option>
+          <option value="1440x900">1440 × 900</option>
+          <option value="3840x2160">3840 × 2160 (4K)</option>
+          <option value="macbook-pro">MacBook Pro 16" (3072×1920)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>操作系統</label>
+        <select id="os-select">
+          <option value="windows">Windows 11</option>
+          <option value="macos">macOS Sequoia</option>
+          <option value="linux">Ubuntu 24.04</option>
+          <option value="android">Android 14</option>
+          <option value="ios">iOS 18</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>語言設定</label>
+        <select id="lang-select">
+          <option value="zh-TW">中文 (台灣)</option>
+          <option value="en-US">English (US)</option>
+          <option value="ja-JP">日本語</option>
+          <option value="multi">多語言混合</option>
+        </select>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-sm" id="btn-scan">🔬 開始偵測</button>
+      <button class="btn btn-sm btn-success" id="btn-stealth">🕶️ 啟動匿蹤模式</button>
+      <button class="btn btn-sm btn-danger" id="btn-reset">🔄 重置</button>
+    </div>
+  </div>
+
+  <!-- Canvas: Fingerprint Heatmap -->
+  <div class="card">
+    <h2>🗺️ 指纹特徵熱力圖</h2>
+    <canvas id="heatmap-canvas" height="300"></canvas>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="num" id="stat-score" style="color:#ff4081">0</div><div class="label">獨特分數 (0-100)</div></div>
+      <div class="stat-box"><div class="stat-box"><div class="num" id="stat-unique" style="color:#ffea00">0</div><div class="label">獨特特徵數</div></div>
+      <div class="stat-box"><div class="num" id="stat-entropy" style="color:#00e5ff">0</div><div class="label">熵值 (bits)</div></div>
+      <div class="stat-box"><div class="num" id="stat-rank" style="color:#7c4dff">—</div><div class="label">排名</div></div>
+    </div>
+  </div>
+
+  <!-- Canvas: Radar Chart -->
+  <div class="card">
+    <h2>📡 指纹向量雷達圖</h2>
+    <canvas id="radar-canvas" height="300"></canvas>
+  </div>
+
+  <!-- Detection Results -->
+  <div class="card">
+    <h2>🛡️ 偵測引擎報告</h2>
+    <div id="detection-results"></div>
+  </div>
+
+  <!-- Fingerprint Data -->
+  <div class="card">
+    <h2>📋 指纹數據詳表</h2>
+    <div id="fingerprint-list"></div>
+  </div>
+
+  <!-- Canvas: Noise Visualization -->
+  <div class="card">
+    <h2>🎨 Canvas 雜訊模式 (唯一識別特徵)</h2>
+    <canvas id="noise-canvas" height="200"></canvas>
+  </div>
+
+  <!-- Info Panel -->
+  <div class="card">
+    <h2>📖 原理說明</h2>
+    <div class="info-grid">
+      <div class="info-item"><div class="val">Canvas</div><div class="key">2D 渲染雜訊</div></div>
+      <div class="info-item"><div class="val">WebGL</div><div class="key">GPU 識別</div></div>
+      <div class="info-item"><div class="val">AudioContext</div><div class="key">音訊浮點雜訊</div></div>
+      <div class="info-item"><div class="val">Screen</div><div class="key">解析度 + 色彩深度</div></div>
+      <div class="info-item"><div class="val">Navigator</div><div class="key">UA + 功能偵測</div></div>
+      <div class="info-item"><div class="val">Fonts</div><div class="key">字型偵測</div></div>
+    </div>
+    <div style="margin-top:12px;padding:10px;background:rgba(0,229,255,.05);border-radius:8px;font-size:12px;line-height:1.8;color:var(--dim)">
+      💡 <strong style="color:var(--text)">Browser Fingerprint 原理：</strong>每個瀏覽器在硬體和軟體組合下都有獨特的「指紋」。Canvas 渲染、WebGL GPU、音訊處理、時區、字型等都會產生微小的差異，這些差異組合起來可以唯一識別一台設備。即使是 Tor Browser 也只能降低識別度，無法完全消除。CloakBrowser 等工具透過源碼級指紋修補來突破 30/30 的偵測測試。
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  模擬 fingerprint 數據
+// ============================================================
+const BROWSER_CONFIGS = {
+  chrome:  { name:'Chrome 125',     ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36', gpu:'Intel Iris Pro',  canvasHash:0x8f4a2c, audioNoise:0.0012, fontScore:72, privacyScore:25, stealthMod:0 },
+  firefox: { name:'Firefox 126',    ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0', gpu:'AMD Radeon RX 6700', canvasHash:0x3e7f1a, audioNoise:0.0018, fontScore:65, privacyScore:45, stealthMod:0 },
+  safari:  { name:'Safari 17.4',    ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', gpu:'Apple M2', canvasHash:0xc5d2e8, audioNoise:0.0009, fontScore:55, privacyScore:70, stealthMod:0 },
+  edge:    { name:'Edge 125',       ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0', gpu:'Intel Iris Pro', canvasHash:0x8f4a2d, audioNoise:0.0011, fontScore:70, privacyScore:20, stealthMod:0 },
+  tor:     { name:'Tor Browser 14', ua:'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', gpu:'Mozilla (WebRender)', canvasHash:0x000000, audioNoise:0.0000, fontScore:0, privacyScore:88, stealthMod:30 },
+  cloak:   { name:'CloakBrowser',   ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36', gpu:'NVIDIA RTX 4080', canvasHash:0x1a2b3c, audioNoise:0.0003, fontScore:10, privacyScore:95, stealthMod:85 }
+};
+
+const RESOLUTION_MAP = {
+  '1920x1080': {w:1920,h:1080,dpr:2},
+  '2560x1440': {w:2560,h:1440,dpr:1.5},
+  '1440x900':  {w:1440,h:900,dpr:1.5},
+  '3840x2160': {w:3840,h:2160,dpr:2},
+  'macbook-pro': {w:3072,h:1920,dpr:2}
+};
+
+const OS_INFO = {
+  windows:  { name:'Windows 11', platform:'Win32', plugins:12, touch:false },
+  macos:    { name:'macOS Sequoia', platform:'MacIntel', plugins:4, touch:false },
+  linux:    { name:'Ubuntu 24.04', platform:'Linux x86_64', plugins:2, touch:false },
+  android:  { name:'Android 14', platform:'Linux aarch64', plugins:0, touch:true },
+  ios:      { name:'iOS 18', platform='iPad', plugins:0, touch:true }
+};
+
+// ============================================================
+//  狀態
+// ============================================================
+let stealthActive = false;
+let scanResults = null;
+let radarRotation = 0;
+let heatmapAnim = 0;
+
+// ============================================================
+//  Canvas refs
+// ============================================================
+let hmCanvas, hmCtx, radarCanvas, radarCtx, noiseCanvas, noiseCtx;
+
+// ============================================================
+//  初始化
+// ============================================================
+function init() {
+  hmCanvas = document.getElementById('heatmap-canvas');
+  radarCanvas = document.getElementById('radar-canvas');
+  noiseCanvas = document.getElementById('noise-canvas');
+  hmCtx = hmCanvas.getContext('2d');
+  radarCtx = radarCanvas.getContext('2d');
+  noiseCtx = noiseCanvas.getContext('2d');
+  resizeCanvases();
+  window.addEventListener('resize', resizeCanvases);
+  render();
+}
+
+function resizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  [hmCanvas, radarCanvas, noiseCanvas].forEach(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  });
+}
+
+// ============================================================
+//  偵測
+// ============================================================
+document.getElementById('browser-select').addEventListener('change', () => { stealthActive = false; updateStealthBtn(); });
+document.getElementById('btn-scan').addEventListener('click', runScan);
+document.getElementById('btn-stealth').addEventListener('click', toggleStealth);
+document.getElementById('btn-reset').addEventListener('click', resetAll);
+
+function runScan() {
+  const browser = BROWSER_CONFIGS[document.getElementById('browser-select').value];
+  const res = RESOLUTION_MAP[document.getElementById('resolution-select').value];
+  const os = OS_INFO[document.getElementById('os-select').value];
+  const lang = document.getElementById('lang-select').value;
+
+  const stealthMod = stealthActive ? 60 + browser.stealthMod : browser.stealthMod;
+  const privacyScore = Math.min(100, browser.privacyScore + stealthMod);
+
+  // Generate fingerprint data
+  const canvasNoise = (browser.canvasHash ^ (res.w * res.h)) & 0xffffff;
+  const webglRenderer = browser.gpu;
+  const audioNoiseVal = browser.audioNoise * (1 - stealthMod / 200);
+  const fontIdentified = os.fontScore;
+  const screenEntropy = Math.log2(res.w * res.h * 24);
+
+  const totalScore = Math.min(100, Math.round(
+    (100 - privacyScore) * 0.4 +
+    (100 - (audioNoiseVal > 0.0005 ? 80 : 20)) * 0.15 +
+    (100 - (fontIdentified > 30 ? 70 : 30)) * 0.1 +
+    (dprScore(res.dpr)) * 0.1 +
+    (touchScore(os.touch)) * 0.1 +
+    (langScore(lang)) * 0.15 +
+    (webglUniqueness(webglRenderer)) * 0.1
+  ));
+
+  const uniqueFeatures = Math.round(5 + (100 - privacyScore) * 0.6 + Math.random() * 5);
+  const entropy = (screenEntropy + audioNoiseVal * 10000 + fontIdentified * 0.5).toFixed(1);
+
+  // Detection engines
+  const engines = [
+    { name:'CanvasFingerprint2', icon:totalScore > 50 ? '🟢' : '🔴', desc:totalScore > 50 ? `Canvas hash: 0x${canvasNoise.toString(16).padStart(6,'0')}` : 'Canvas hash normalized — 無法識別', status: totalScore > 50 ? 'detected' : 'clean' },
+    { name:'WebGL Inspector', icon: webglUniqueness(webglRenderer) > 60 ? '🟢' : '🔴', desc: webglRenderer, status: webglUniqueness(webglRenderer) > 60 ? 'detected' : 'clean' },
+    { name:'AudioContext Noise', icon: audioNoiseVal > 0.0005 ? '🟢' : '🔴', desc: `Noise: ${audioNoiseVal.toFixed(6)}`, status: audioNoiseVal > 0.0005 ? 'detected' : 'clean' },
+    { name:'Font Detection', icon: fontIdentified > 30 ? '🟢' : '🟡', desc: `${fontIdentified} fonts identified`, status: fontIdentified > 30 ? 'detected' : fontIdentified > 10 ? 'warn' : 'clean' },
+    { name:'Screen Fingerprint', icon: '🟢', desc: `${res.w}×${res.h} DPR:${res.dpr}`, status: 'detected' },
+    { name:'Tor/Stealth Detection', icon: stealthActive ? '🟢' : '🟡', desc: stealthActive ? 'Anonymization active' : 'No stealth mode', status: stealthActive ? 'detected' : 'warn' },
+    { name:'Touch & Input', icon: os.touch ? '🟢' : '🟡', desc: os.touch ? 'Touch enabled' : 'No touch', status: os.touch ? 'detected' : 'warn' },
+    { name:'Plugin Detection', icon: os.plugins > 0 ? '🟢' : '🟡', desc: `${os.plugins} plugins found`, status: os.plugins > 0 ? 'detected' : 'warn' },
+    { name:'Timezone & Locale', icon: '🟢', desc: lang === 'zh-TW' ? 'Asia/Taipei UTC+8' : lang === 'en-US' ? 'America/New_York UTC-5' : lang === 'ja-JP' ? 'Asia/Tokyo UTC+9' : 'Multi-locale', status: 'detected' },
+    { name:'Battery API', icon: '🟢', desc: 'Level: 87%, Charging: false', status: 'detected' },
+  ];
+
+  scanResults = { browser, res, os, lang, totalScore, uniqueFeatures, entropy, canvasNoise, engines, stealthActive };
+  renderScanResults();
+}
+
+function toggleStealth() {
+  stealthActive = !stealthActive;
+  updateStealthBtn();
+  if (scanResults) runScan();
+}
+
+function updateStealthBtn() {
+  const btn = document.getElementById('btn-stealth');
+  if (stealthActive) {
+    btn.textContent = '🕶️ 匿蹤模式 ON';
+    btn.className = 'btn btn-sm btn-success';
+  } else {
+    btn.textContent = '🕶️ 啟動匿蹤模式';
+    btn.className = 'btn btn-sm btn-success';
+  }
+}
+
+function resetAll() {
+  stealthActive = false;
+  scanResults = null;
+  updateStealthBtn();
+  document.getElementById('detection-results').innerHTML = '<p style="color:var(--dim);text-align:center;padding:20px">點擊「開始偵測」以掃描指纹</p>';
+  document.getElementById('fingerprint-list').innerHTML = '';
+  document.getElementById('stat-score').textContent = '0';
+  document.getElementById('stat-unique').textContent = '0';
+  document.getElementById('stat-entropy').textContent = '0';
+  document.getElementById('stat-rank').textContent = '—';
+}
+
+function dprScore(dpr) { return dpr >= 2 ? 80 : dpr >= 1.5 ? 55 : 30; }
+function touchScore(touch) { return touch ? 70 : 40; }
+function langScore(lang) { return lang === 'multi' ? 30 : lang === 'zh-TW' ? 50 : 70; }
+function webglUniqueness(renderer) {
+  if (renderer.includes('Intel')) return 85;
+  if (renderer.includes('AMD')) return 75;
+  if (renderer.includes('Apple')) return 60;
+  if (renderer.includes('NVIDIA')) return 90;
+  if (renderer.includes('Mozilla')) return 10;
+  return 40;
+}
+
+function renderScanResults() {
+  const r = scanResults;
+
+  // Stats
+  document.getElementById('stat-score').textContent = r.totalScore;
+  document.getElementById('stat-score').style.color = r.totalScore > 70 ? '#ff1744' : r.totalScore > 40 ? '#ffea00' : '#00e676';
+  document.getElementById('stat-unique').textContent = r.uniqueFeatures;
+  document.getElementById('stat-entropy').textContent = r.entropy;
+  const rank = Math.round(100000 * Math.exp(-r.totalScore / 30));
+  document.getElementById('stat-rank').textContent = rank < 1000 ? rank.toLocaleString() : rank.toLocaleString();
+
+  // Detection results
+  const resultsDiv = document.getElementById('detection-results');
+  resultsDiv.innerHTML = r.engines.map(e => `
+    <div class="detection-result ${e.status}">
+      <div class="result-icon">${e.icon}</div>
+      <div class="result-text">
+        <div class="result-name">${e.name}</div>
+        <div class="result-desc">${e.desc}</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Fingerprint list
+  const listDiv = document.getElementById('fingerprint-list');
+  const items = [
+    { label:'User Agent', value: r.browser.ua },
+    { label:'Platform', value: r.os.name },
+    { label:'User Platform', value: r.os.platform },
+    { label:'Canvas Hash', value: `0x${r.canvasNoise.toString(16).padStart(6,'0')}`, color: r.totalScore > 60 ? '#ff4081' : '#00e676' },
+    { label:'WebGL Renderer', value: r.browser.gpu },
+    { label:'Audio Noise', value: (r.browser.audioNoise * (1 - (r.stealthActive ? 0.3 : 0))).toFixed(6) },
+    { label:'Screen', value: `${r.res.w}×${r.res.h} (DPR: ${r.res.dpr})` },
+    { label:'Language', value: document.getElementById('lang-select').selectedOptions[0].text },
+    { label:'Touch', value: r.os.touch ? 'Yes' : 'No' },
+    { label:'Plugins', value: r.os.plugins.toString() },
+    { label:'Fonts Identified', value: r.browser.fontScore.toString() },
+    { label:'Timezone', value: document.getElementById('lang-select').value === 'zh-TW' ? 'Asia/Taipei (UTC+8)' : 'Auto-detected' },
+    { label:'Total Score', value: r.totalScore + '/100', color: r.totalScore > 70 ? '#ff1744' : r.totalScore > 40 ? '#ffea00' : '#00e676' },
+  ];
+
+  listDiv.innerHTML = items.map(item => {
+    const score = item.label === 'Total Score' ? parseInt(item.value) : 0;
+    const fillColor = score > 70 ? '#ff1744' : score > 40 ? '#ffea00' : '#00e676';
+    const barColor = item.color || 'var(--accent)';
+    return `
+      <div class="fingerprint-bar">
+        <div class="fp-label">${item.label}</div>
+        <div class="fp-value" style="${item.color ? 'color:' + item.color : ''}">${item.value}</div>
+      </div>`;
+  }).join('');
+}
+
+// ============================================================
+//  繪製熱力圖
+// ============================================================
+function drawHeatmap(ctx, W, H, time) {
+  ctx.clearRect(0, 0, W, H);
+  const bgGrad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, W*0.6);
+  bgGrad.addColorStop(0, '#0c0c1e');
+  bgGrad.addColorStop(1, '#06060f');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (!scanResults) {
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#444466';
+    ctx.textAlign = 'center';
+    ctx.fillText('點擊「開始偵測」以顯示指纹熱力圖', W/2, H/2);
+    return;
+  }
+
+  const r = scanResults;
+  const features = ['Canvas','WebGL','Audio','Screen','UA','Fonts','Touch','Plugins','Timezone','Battery'];
+  const scores = features.map(f => {
+    switch(f) {
+      case 'Canvas': return 60 + (r.canvasNoise % 40);
+      case 'WebGL': return webglUniqueness(r.browser.gpu);
+      case 'Audio': return r.browser.audioNoise > 0.0005 ? 70 : 10;
+      case 'Screen': return 90;
+      case 'UA': return 85;
+      case 'Fonts': return r.browser.fontScore;
+      case 'Touch': return r.os.touch ? 80 : 40;
+      case 'Plugins': return r.os.plugins * 15 + 20;
+      case 'Timezone': return 75;
+      case 'Battery': return 65;
+      default: return 50;
+    }
+  });
+
+  const padL = 100, padR = 20;
+  const cellW = (W - padL - padR) / features.length;
+  const cellH = (H - 60) / 2;
+
+  // Labels
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#8888aa';
+  features.forEach((f, i) => {
+    const x = padL + cellW * i + cellW / 2;
+    ctx.fillText(f, x, H - 8);
+  });
+
+  // Heatmap cells
+  const colors = ['#ff1744','#ff6d00','#ffea00','#76ff03','#00e676','#00b0ff','#7c4dff','#d500f9'];
+  features.forEach((f, i) => {
+    const score = scores[i];
+    const ci = Math.min(colors.length - 1, Math.floor(score / (100 / colors.length)));
+    const color = colors[ci];
+    const alpha = 0.3 + (score / 100) * 0.7;
+    const pulse = Math.sin(time * 0.003 + i * 0.8) * 0.1;
+
+    const x = padL + cellW * i + cellW * 0.1;
+    const w = cellW * 0.8;
+    const h1 = cellH * 0.6 * (score / 100);
+    const h2 = cellH * 0.3 * (score / 100);
+
+    // Bar
+    const grad = ctx.createLinearGradient(0, H - 50 - h1, 0, H - 50);
+    grad.addColorStop(0, color.replace(')', `,${alpha + pulse})`).replace('rgb','rgba'));
+    grad.addColorStop(1, color.replace(')', `,${alpha * 0.3})`).replace('rgb','rgba'));
+    ctx.fillStyle = `rgba(${parseInt(color.slice(1,3),16)},${parseInt(color.slice(3,5),16)},${parseInt(color.slice(5,7),16)},${alpha + pulse})`;
+    ctx.fillRect(x, H - 50 - h1, w, h1);
+
+    // Second row (entropy)
+    const e = (score * 0.5 + Math.sin(time * 0.002 + i) * 10);
+    const h2h = cellH * 0.25 * (e / 100);
+    ctx.fillStyle = `rgba(${parseInt(color.slice(1,3),16)},${parseInt(color.slice(3,5),16)},${parseInt(color.slice(5,7),16)},${0.2 + pulse * 0.5})`;
+    ctx.fillRect(x, H - 20 - h2h, w, h2h);
+
+    // Score number
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = color;
+    ctx.fillText(Math.round(score), x + w/2, H - 55 - h1);
+  });
+
+  // Y axis
+  ctx.font = '9px sans-serif';
+  ctx.fillStyle = '#555577';
+  ctx.textAlign = 'right';
+  ctx.fillText('識別度', padL - 6, 14);
+  ctx.fillText('0', padL - 6, H - 50);
+}
+
+// ============================================================
+//  繪製雷達圖
+// ============================================================
+function drawRadar(ctx, W, H, time) {
+  ctx.clearRect(0, 0, W, H);
+  const bgGrad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, W*0.45);
+  bgGrad.addColorStop(0, '#0c0c1e');
+  bgGrad.addColorStop(1, '#06060f');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (!scanResults) {
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#444466';
+    ctx.textAlign = 'center';
+    ctx.fillText('點擊「開始偵測」以顯示雷達圖', W/2, H/2);
+    return;
+  }
+
+  const r = scanResults;
+  const cx = W / 2, cy = H / 2;
+  const maxR = Math.min(W, H) * 0.38;
+  const axes = [
+    { label:'Canvas', val: (60 + (r.canvasNoise % 40)) / 100 },
+    { label:'WebGL', val: webglUniqueness(r.browser.gpu) / 100 },
+    { label:'Audio', val: r.browser.audioNoise > 0.0005 ? 0.7 : 0.1 },
+    { label:'Screen', val: 0.9 },
+    { label:'UA/Navigator', val: 0.85 },
+    { label:'Fonts', val: r.browser.fontScore / 100 },
+    { label:'Touch', val: r.os.touch ? 0.8 : 0.4 },
+    { label:'Plugins', val: Math.min(1, r.os.plugins * 0.15 + 0.2) },
+  ];
+  const n = axes.length;
+
+  // Grid circles
+  for (let level = 1; level <= 5; level++) {
+    const r2 = (maxR / 5) * level;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const angle = (Math.PI * 2 / n) * i - Math.PI / 2;
+      const x = cx + Math.cos(angle) * r2;
+      const y = cy + Math.sin(angle) * r2;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Axis lines
+  axes.forEach((axis, i) => {
+    const angle = (Math.PI * 2 / n) * i - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.stroke();
+  });
+
+  // Data polygon
+  ctx.beginPath();
+  axes.forEach((axis, i) => {
+    const angle = (Math.PI * 2 / n) * i - Math.PI / 2;
+    const r2 = maxR * axis.val;
+    const x = cx + Math.cos(angle) * r2;
+    const y = cy + Math.sin(angle) * r2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0,229,255,0.15)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,229,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Data points
+  axes.forEach((axis, i) => {
+    const angle = (Math.PI * 2 / n) * i - Math.PI / 2;
+    const r2 = maxR * axis.val;
+    const x = cx + Math.cos(angle) * r2;
+    const y = cy + Math.sin(angle) * r2;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#00e5ff';
+    ctx.fill();
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+
+  // Labels
+  ctx.font = '10px sans-serif';
+  ctx.fillStyle = '#8888aa';
+  ctx.textAlign = 'center';
+  axes.forEach((axis, i) => {
+    const angle = (Math.PI * 2 / n) * i - Math.PI / 2;
+    const lr = maxR + 22;
+    let x = cx + Math.cos(angle) * lr;
+    let y = cy + Math.sin(angle) * lr;
+    ctx.fillText(axis.label, x, y + 4);
+  });
+
+  // Center label
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillStyle = r.totalScore > 70 ? '#ff1744' : r.totalScore > 40 ? '#ffea00' : '#00e676';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${r.totalScore}`, cx, cy + 5);
+  ctx.font = '8px sans-serif';
+  ctx.fillStyle = '#666688';
+  ctx.fillText('總分', cx, cy + 17);
+}
+
+// ============================================================
+//  繪製 Canvas 雜訊
+// ============================================================
+function drawNoise(ctx, W, H, time) {
+  ctx.clearRect(0, 0, W, H);
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#080814');
+  bgGrad.addColorStop(1, '#0a0a1a');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (!scanResults) {
+    ctx.font = '13px sans-serif';
+    ctx.fillStyle = '#444466';
+    ctx.textAlign = 'center';
+    ctx.fillText('點擊「開始偵測」以顯示 Canvas 雜訊模式', W/2, H/2);
+    return;
+  }
+
+  const r = scanResults;
+  const noiseSeed = r.canvasNoise;
+
+  // Draw a reference geometric pattern
+  ctx.strokeStyle = 'rgba(0,229,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 20; i++) {
+    const x = W * 0.3 + (i / 20) * W * 0.4;
+    const y = H * 0.5 + Math.sin(x * 0.02 + time * 0.001) * H * 0.2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Draw noise overlay
+  const imgData = ctx.getImageData(0, 0, Math.floor(W * 0.4), H);
+  const data = imgData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const px = (i / 4) % Math.floor(W * 0.4);
+    const py = Math.floor((i / 4) / Math.floor(W * 0.4));
+    const noise = (Math.sin(px * 0.1 + noiseSeed) * Math.cos(py * 0.08 + noiseSeed * 0.7) * 0.5 + 0.5) * 30;
+    data[i] = Math.min(255, 20 + noise + Math.sin(time * 0.003 + px * 0.05) * 10);
+    data[i+1] = Math.min(255, 30 + noise * 0.8);
+    data[i+2] = Math.min(255, 60 + noise * 1.2);
+    data[i+3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  // Label
+  ctx.font = '12px sans-serif';
+  ctx.fillStyle = 'rgba(0,229,255,0.8)';
+  ctx.textAlign = 'center';
+  ctx.fillText('Canvas 2D 雜訊模式', W * 0.2, H - 15);
+
+  // Comparison side
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = 'rgba(0,229,255,0.5)';
+  ctx.textAlign = 'center';
+  ctx.fillText('你的唯一雜訊 ID:', W * 0.75, 20);
+  ctx.font = 'bold 16px monospace';
+  ctx.fillStyle = '#00e5ff';
+  ctx.fillText(`0x${noiseSeed.toString(16).padStart(6,'0')}`, W * 0.75, H / 2 + 10);
+
+  // Divider
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(W * 0.5, 10);
+  ctx.lineTo(W * 0.5, H - 30);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// ============================================================
+//  主渲染迴圈
+// ============================================================
+function render(time) {
+  const bw = hmCanvas.getBoundingClientRect();
+  const rw = radarCanvas.getBoundingClientRect();
+  const nw = noiseCanvas.getBoundingClientRect();
+
+  drawHeatmap(hmCtx, bw.width, bw.height, time);
+  drawRadar(radarCtx, rw.width, rw.height, time);
+  drawNoise(noiseCtx, nw.width, nw.height, time);
+
+  requestAnimationFrame(render);
+}
+
+// ============================================================
+//  啟動
+// ============================================================
+window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
